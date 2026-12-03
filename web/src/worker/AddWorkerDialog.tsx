@@ -255,7 +255,7 @@ export const AddWorkerDialog = ({
                 />
                 <WorkerAvatarPicker
                   avatar={avatar}
-                  commandPresetId={commandPresetId || undefined}
+                  commandPresetId={selectedPreset?.basePresetId ?? (commandPresetId || undefined)}
                   disabled={Boolean(writeDisabledReason)}
                   onChange={onAvatarChange}
                   workerRole={workerRole}

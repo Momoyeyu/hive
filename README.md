@@ -246,10 +246,12 @@ the custom startup command. Hive uses the preset to deliver startup instructions
 and handle the interactive prompt. An unrecognized executable without a matching
 preset can run in a PTY, but automatic role/startup guidance is not injected.
 
-To wrap a preset everywhere (including `team spawn`, `team review`, and workflows),
-set its **CLI alias** in Settings — for example `recode codex`, `recode agy`, or
-`mycodex`. Aliases may contain spaces or quoted paths; Hive checks the alias's
-executable on `PATH` and keeps the preset's native bypass flags and session resume.
+To keep both the original CLI and wrapped variants available, add named aliases in
+**Settings → CLI aliases**: pick a base CLI, choose a unique alias name (for example
+`recode-codex`), and set its launch command (for example `recode codex` or `mycodex`).
+Each alias appears as its own option alongside the original CLI across workspaces,
+members, `team spawn`, `team review`, and workflows, inheriting the base CLI's icon,
+bypass flags, and session resume.
 
 ## What Hive Provides
 

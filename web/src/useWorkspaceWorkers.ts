@@ -35,6 +35,7 @@ const areWorkersEqual = (a: TeamListItem[], b: TeamListItem[]): boolean => {
     return (
       other !== undefined &&
       worker.avatar === other.avatar &&
+      worker.basePresetId === other.basePresetId &&
       worker.commandPresetId === other.commandPresetId &&
       worker.id === other.id &&
       worker.lastPtyLine === other.lastPtyLine &&

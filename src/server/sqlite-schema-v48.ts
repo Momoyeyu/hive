@@ -1,13 +1,16 @@
 import type { Database } from './sqlite.js'
 
-/** Optional launch alias per CLI preset while keeping native preset metadata read-only. */
+/** Named CLI aliases bound to a base preset; native presets remain unchanged. */
 export const applySchemaVersion48 = (db: Database) => {
-  const hasCommandPresets = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'command_presets'")
-    .get()
-  if (!hasCommandPresets) return
-  const columns = db.prepare('PRAGMA table_info(command_presets)').all() as Array<{ name: string }>
-  if (!columns.some((column) => column.name === 'alias')) {
-    db.exec('ALTER TABLE command_presets ADD COLUMN alias TEXT')
-  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cli_aliases (
+      id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      command TEXT NOT NULL,
+      base_preset_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_cli_aliases_base ON cli_aliases(base_preset_id);
+  `)
 }

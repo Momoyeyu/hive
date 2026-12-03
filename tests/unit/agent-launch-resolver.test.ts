@@ -20,6 +20,7 @@ const createBuiltinPresetSettingsStub = (): SettingsStore => {
     if (!builtin) return undefined
     return {
       alias: null,
+      basePresetId: null,
       args: [],
       command: builtin.command,
       displayName: builtin.displayName,
@@ -37,18 +38,21 @@ const createBuiltinPresetSettingsStub = (): SettingsStore => {
   }
 
   return {
+    createCliAlias: notImplemented,
     createCommandPreset: notImplemented,
     createRoleTemplate: notImplemented,
+    deleteCliAlias: notImplemented,
     deleteCommandPreset: notImplemented,
     deleteRoleTemplate: notImplemented,
     findRoleTemplateByName: notImplemented,
     getAppState: () => undefined,
     getCommandPreset: presetRecord,
+    listCliAliases: () => [],
     listCommandPresets: () => [],
     listRoleTemplates: () => [],
     setAppState: notImplemented,
+    updateCliAlias: notImplemented,
     updateCommandPreset: notImplemented,
-    setCommandPresetAlias: notImplemented,
     updateRoleTemplate: notImplemented,
   }
 }

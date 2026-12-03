@@ -188,7 +188,7 @@ export const WorkerModal = ({
                 ) : (
                   <div className="m-auto flex max-w-[400px] flex-col items-center gap-3 px-6 text-center">
                     <CliAgentAvatar
-                      commandPresetId={worker.commandPresetId}
+                      commandPresetId={worker.basePresetId ?? worker.commandPresetId}
                       customAvatar={worker.avatar}
                       workerRole={worker.role}
                       size={48}

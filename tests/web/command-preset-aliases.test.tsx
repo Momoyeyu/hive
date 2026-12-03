@@ -3,16 +3,23 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { type CommandPreset, listCommandPresets, setCommandPresetAlias } from '../../web/src/api.js'
+import {
+  type CommandPreset,
+  createCliAlias,
+  deleteCliAlias,
+  listCommandPresets,
+} from '../../web/src/api.js'
 import { CommandPresetAliases } from '../../web/src/settings/CommandPresetAliases.js'
 
 vi.mock('../../web/src/api.js', () => ({
+  createCliAlias: vi.fn(),
+  deleteCliAlias: vi.fn(),
   listCommandPresets: vi.fn(),
-  setCommandPresetAlias: vi.fn(),
 }))
 
 const listPresets = vi.mocked(listCommandPresets)
-const saveAlias = vi.mocked(setCommandPresetAlias)
+const createAlias = vi.mocked(createCliAlias)
+const removeAlias = vi.mocked(deleteCliAlias)
 
 const openAliases = async () => {
   const details = await screen.findByTestId('settings-cli-aliases')
@@ -22,13 +29,24 @@ const openAliases = async () => {
   return details
 }
 
-const preset = (id: string, displayName: string, alias: string | null = null): CommandPreset => ({
-  alias,
+const nativePreset = (id: string, displayName: string): CommandPreset => ({
+  alias: null,
   args: [],
   available: true,
+  basePresetId: null,
   command: id,
   displayName,
   id,
+  isAlias: false,
+})
+
+const aliasPreset = (id: string, basePresetId: string, command: string): CommandPreset => ({
+  ...nativePreset(basePresetId, basePresetId),
+  id,
+  displayName: id,
+  alias: command,
+  basePresetId,
+  isAlias: true,
 })
 
 afterEach(() => {
@@ -36,80 +54,82 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-test('edits a preset alias with spaces on blur, saves it, and updates the configured badge', async () => {
-  listPresets.mockResolvedValue([preset('codex', 'Codex')])
-  saveAlias.mockResolvedValue(preset('codex', 'Codex', 'recode codex'))
-
-  render(<CommandPresetAliases />)
-  const details = await openAliases()
-  const input = within(details).getByTestId('settings-cli-alias-codex')
-  fireEvent.change(input, { target: { value: '  recode codex  ' } })
-  fireEvent.blur(input)
-
-  await waitFor(() => expect(saveAlias).toHaveBeenCalledWith('codex', 'recode codex'))
-  expect(await within(details).findByText('Saved')).toBeInTheDocument()
-  expect(input).toHaveValue('recode codex')
-  expect(within(details).getAllByText('1 configured').length).toBeGreaterThan(0)
-})
-
-test('clearing an alias sends null and skips unchanged blur', async () => {
-  listPresets.mockResolvedValue([preset('agy', 'Antigravity CLI', 'recode agy')])
-  saveAlias.mockResolvedValue(preset('agy', 'Antigravity CLI', null))
-
-  render(<CommandPresetAliases />)
-  const details = await openAliases()
-  const input = within(details).getByTestId('settings-cli-alias-agy')
-  fireEvent.blur(input)
-  expect(saveAlias).not.toHaveBeenCalled()
-
-  fireEvent.change(input, { target: { value: '' } })
-  fireEvent.keyDown(input, { key: 'Enter' })
-  await waitFor(() => expect(saveAlias).toHaveBeenCalledWith('agy', null))
-  expect(saveAlias).toHaveBeenCalledTimes(1)
-})
-
-test('paginates presets four per page so the expanded card stays compact', async () => {
+test('creates a named alias bound to a CLI while keeping native presets untouched', async () => {
   listPresets.mockResolvedValue([
-    preset('claude', 'Claude Code (CC)'),
-    preset('codex', 'Codex'),
-    preset('opencode', 'OpenCode'),
-    preset('gemini', 'Gemini'),
-    preset('hermes', 'Hermes'),
-    preset('qwen', 'Qwen Code'),
-    preset('pi', 'Pi'),
-    preset('agy', 'Antigravity CLI'),
-    preset('kimi', 'Kimi Code'),
+    nativePreset('claude', 'Claude Code (CC)'),
+    nativePreset('codex', 'Codex'),
   ])
+  createAlias.mockResolvedValue(aliasPreset('recode-codex', 'codex', 'recode codex'))
 
   render(<CommandPresetAliases />)
   const details = await openAliases()
-  await within(details).findByTestId('settings-cli-alias-claude')
-  expect(within(details).queryByTestId('settings-cli-alias-hermes')).toBeNull()
-  expect(within(details).getByText('1 / 3')).toBeInTheDocument()
-  expect(within(details).getByRole('button', { name: 'Previous CLIs' })).toBeDisabled()
+  await within(details).findByTestId('settings-cli-alias-base')
+  fireEvent.change(within(details).getByTestId('settings-cli-alias-base'), {
+    target: { value: 'codex' },
+  })
+  fireEvent.change(within(details).getByTestId('settings-cli-alias-name'), {
+    target: { value: 'recode-codex' },
+  })
+  fireEvent.change(within(details).getByTestId('settings-cli-alias-command'), {
+    target: { value: 'recode codex' },
+  })
+  fireEvent.click(within(details).getByRole('button', { name: 'Add' }))
 
-  fireEvent.click(within(details).getByRole('button', { name: 'Next CLIs' }))
-  expect(await within(details).findByTestId('settings-cli-alias-hermes')).toBeInTheDocument()
-  expect(within(details).queryByTestId('settings-cli-alias-claude')).toBeNull()
-  expect(within(details).getByText('2 / 3')).toBeInTheDocument()
-
-  fireEvent.click(within(details).getByRole('button', { name: 'Next CLIs' }))
-  expect(await within(details).findByTestId('settings-cli-alias-kimi')).toBeInTheDocument()
-  expect(within(details).getByRole('button', { name: 'Next CLIs' })).toBeDisabled()
+  await waitFor(() =>
+    expect(createAlias).toHaveBeenCalledWith({
+      id: 'recode-codex',
+      command: 'recode codex',
+      basePresetId: 'codex',
+    })
+  )
+  const row = await within(details).findByTestId('settings-cli-alias-row-recode-codex')
+  expect(within(row).getByText('recode-codex')).toBeInTheDocument()
+  expect(within(row).getByText('recode codex')).toBeInTheDocument()
+  expect(within(details).getByText('1 configured')).toBeInTheDocument()
 })
 
-test('surfaces a warning when the saved alias executable is missing from PATH', async () => {
-  listPresets.mockResolvedValue([preset('claude', 'Claude Code (CC)')])
-  saveAlias.mockResolvedValue({
-    ...preset('claude', 'Claude Code (CC)', 'missing-wrapper claude'),
-    available: false,
-  })
+test('shows duplicate-name errors from the server', async () => {
+  listPresets.mockResolvedValue([nativePreset('codex', 'Codex')])
+  createAlias.mockRejectedValue(new Error('CLI or alias name already exists: codex'))
 
   render(<CommandPresetAliases />)
   const details = await openAliases()
-  const input = within(details).getByTestId('settings-cli-alias-claude')
-  fireEvent.change(input, { target: { value: 'missing-wrapper claude' } })
-  fireEvent.blur(input)
+  await within(details).findByTestId('settings-cli-alias-name')
+  fireEvent.change(within(details).getByTestId('settings-cli-alias-name'), {
+    target: { value: 'codex' },
+  })
+  fireEvent.change(within(details).getByTestId('settings-cli-alias-command'), {
+    target: { value: 'recode codex' },
+  })
+  fireEvent.click(within(details).getByRole('button', { name: 'Add' }))
 
-  expect(await within(details).findByText('alias command not found on PATH')).toBeInTheDocument()
+  expect(
+    await within(details).findByText('CLI or alias name already exists: codex')
+  ).toBeInTheDocument()
+})
+
+test('paginates saved aliases and deletes one without touching native CLIs', async () => {
+  listPresets.mockResolvedValue([
+    nativePreset('codex', 'Codex'),
+    aliasPreset('alias-1', 'codex', 'one codex'),
+    aliasPreset('alias-2', 'codex', 'two codex'),
+    aliasPreset('alias-3', 'codex', 'three codex'),
+    aliasPreset('alias-4', 'codex', 'four codex'),
+  ])
+  removeAlias.mockResolvedValue(undefined)
+
+  render(<CommandPresetAliases />)
+  const details = await openAliases()
+  await within(details).findByTestId('settings-cli-alias-row-alias-1')
+  expect(within(details).queryByTestId('settings-cli-alias-row-alias-4')).toBeNull()
+  expect(within(details).getByText('1 / 2')).toBeInTheDocument()
+
+  fireEvent.click(within(details).getByRole('button', { name: 'Next aliases' }))
+  const row = await within(details).findByTestId('settings-cli-alias-row-alias-4')
+  fireEvent.click(within(row).getByRole('button', { name: 'Delete alias alias-4' }))
+
+  await waitFor(() => expect(removeAlias).toHaveBeenCalledWith('alias-4'))
+  await waitFor(() =>
+    expect(within(details).queryByTestId('settings-cli-alias-row-alias-4')).toBeNull()
+  )
 })

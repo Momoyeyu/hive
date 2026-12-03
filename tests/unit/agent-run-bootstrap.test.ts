@@ -9,6 +9,7 @@ import type { CommandPresetRecord } from '../../src/server/command-preset-store.
 
 const codexPreset: CommandPresetRecord = {
   alias: null,
+  basePresetId: null,
   args: [],
   command: 'codex',
   displayName: 'Codex',
@@ -25,6 +26,7 @@ const codexPreset: CommandPresetRecord = {
 
 const piPreset: CommandPresetRecord = {
   alias: null,
+  basePresetId: null,
   args: [],
   command: 'pi',
   displayName: 'Pi',

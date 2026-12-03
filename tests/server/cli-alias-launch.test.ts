@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('preset alias launches real PTYs through wrapper prefixes and single-command aliases', async () => {
+test('native CLI and multiple named aliases coexist and launch real PTYs independently', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hive-cli-alias-'))
   const workspacePath = join(root, 'workspace')
   const binDir = join(root, 'bin')
@@ -21,12 +21,13 @@ test('preset alias launches real PTYs through wrapper prefixes and single-comman
   mkdirSync(binDir)
   writeFileSync(argvLog, '')
 
-  const receiver = join(root, 'receiver.cjs')
-  writeFileSync(
-    receiver,
-    `const { appendFileSync } = require('node:fs')
+  const writeExecutable = (name: string) => {
+    const scriptPath = join(root, `receiver-${name}.cjs`)
+    writeFileSync(
+      scriptPath,
+      `const { appendFileSync } = require('node:fs')
 appendFileSync(${JSON.stringify(argvLog)}, JSON.stringify({
-  executable: ${JSON.stringify('placeholder')},
+  executable: ${JSON.stringify(name)},
   agentId: process.env.HIVE_AGENT_ID,
   args: process.argv.slice(2),
 }) + '\\n')
@@ -43,25 +44,17 @@ process.stdin.on('data', chunk => {
 })
 process.stdin.resume()
 `
-  )
-  const writeExecutable = (name: string) => {
-    const scriptPath = join(root, `receiver-${name}.cjs`)
-    const script = readFileSync(receiver, 'utf8').replace(
-      JSON.stringify('placeholder'),
-      `process.env.FIXTURE_EXECUTABLE || ${JSON.stringify(name)}`
     )
-    writeFileSync(scriptPath, script)
     const file = join(binDir, process.platform === 'win32' ? `${name}.cmd` : name)
     writeFileSync(
       file,
       process.platform === 'win32'
-        ? `@echo off\r\nset FIXTURE_EXECUTABLE=${name}\r\n"${process.execPath}" "${scriptPath}" %*\r\n`
-        : `#!/bin/sh\nFIXTURE_EXECUTABLE=${name} exec "${process.execPath}" "${scriptPath}" "$@"\n`
+        ? `@echo off\r\n"${process.execPath}" "${scriptPath}" %*\r\n`
+        : `#!/bin/sh\nexec "${process.execPath}" "${scriptPath}" "$@"\n`
     )
     if (process.platform !== 'win32') chmodSync(file, 0o755)
   }
-  writeExecutable('recode')
-  writeExecutable('mycodex')
+  for (const name of ['codex', 'recode', 'mycodex']) writeExecutable(name)
 
   const systemBin =
     process.platform === 'win32'
@@ -83,34 +76,45 @@ process.stdin.resume()
 
   try {
     const headers = { 'content-type': 'application/json', cookie: await getUiCookie(base) }
-    const before = (await (
+    for (const [id, command] of [
+      ['recode-codex', 'recode codex'],
+      ['mycodex-alias', 'mycodex'],
+    ]) {
+      const created = await fetch(`${base}/api/settings/cli-aliases`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id, command, base_preset_id: 'codex' }),
+      })
+      expect(created.status).toBe(201)
+      await expect(created.json()).resolves.toMatchObject({
+        id,
+        command: 'codex',
+        alias: command,
+        base_preset_id: 'codex',
+        is_alias: true,
+        available: true,
+      })
+    }
+
+    const duplicate = await fetch(`${base}/api/settings/cli-aliases`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ id: 'Codex', command: 'recode codex', base_preset_id: 'codex' }),
+    })
+    expect(duplicate.status).toBe(409)
+
+    const presets = (await (
       await fetch(`${base}/api/settings/command-presets`, { headers })
-    ).json()) as Array<{ alias: string | null; available: boolean; id: string }>
-    expect(before.find((preset) => preset.id === 'codex')).toMatchObject({
-      alias: null,
-      available: false,
-    })
+    ).json()) as Array<{ id: string; is_alias: boolean }>
+    expect(
+      presets.filter((preset) => ['codex', 'recode-codex', 'mycodex-alias'].includes(preset.id))
+    ).toEqual([
+      expect.objectContaining({ id: 'codex', is_alias: false }),
+      expect.objectContaining({ id: 'recode-codex', is_alias: true }),
+      expect.objectContaining({ id: 'mycodex-alias', is_alias: true }),
+    ])
 
-    const invalid = await fetch(`${base}/api/settings/command-presets/codex/alias`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ alias: 'recode "codex' }),
-    })
-    expect(invalid.status).toBe(400)
-
-    const updated = await fetch(`${base}/api/settings/command-presets/codex/alias`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ alias: 'recode codex' }),
-    })
-    expect(updated.status).toBe(200)
-    await expect(updated.json()).resolves.toMatchObject({
-      id: 'codex',
-      command: 'codex',
-      alias: 'recode codex',
-      available: true,
-    })
-
+    // Orchestrator uses the ORIGINAL native codex preset.
     const created = await fetch(`${base}/api/workspaces`, {
       method: 'POST',
       headers,
@@ -125,21 +129,26 @@ process.stdin.resume()
     const workspace = (await created.json()) as { id: string }
     const orchestratorId = `${workspace.id}:orchestrator`
 
+    // Worker uses the named alias bound to codex.
     const workerResponse = await fetch(`${base}/api/workspaces/${workspace.id}/workers`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         name: 'Coder',
         role: 'coder',
-        command_preset_id: 'codex',
+        command_preset_id: 'recode-codex',
         autostart: true,
       }),
     })
     expect(workerResponse.status).toBe(201)
-    const worker = (await workerResponse.json()) as { id: string }
+    const worker = (await workerResponse.json()) as {
+      id: string
+      command_preset_id: string
+      base_preset_id: string
+    }
+    expect(worker).toMatchObject({ command_preset_id: 'recode-codex', base_preset_id: 'codex' })
 
     const token = hive.store.peekAgentToken(orchestratorId)
-    expect(token).toBeTruthy()
     const spawnResponse = await fetch(`${base}/api/team/spawn`, {
       method: 'POST',
       headers,
@@ -149,7 +158,7 @@ process.stdin.resume()
         token,
         role: 'reviewer',
         name: 'Reviewer',
-        cli: 'codex',
+        cli: 'mycodex-alias',
       }),
     })
     expect(spawnResponse.status).toBe(201)
@@ -170,51 +179,35 @@ process.stdin.resume()
     await expect
       .poll(
         () =>
-          [orchestratorId, worker.id, spawned.worker_id].every(
-            (agentId) =>
-              hive.store.getActiveRunByAgentId(workspace.id, agentId)?.startupReadyAt !== null &&
-              hive.store.getActiveRunByAgentId(workspace.id, agentId)?.startupReadyAt !== undefined
+          [orchestratorId, worker.id, spawned.worker_id].every((agentId) =>
+            Boolean(hive.store.getActiveRunByAgentId(workspace.id, agentId)?.startupReadyAt)
           ),
         { timeout: 10_000 }
       )
       .toBe(true)
-    for (const entry of entries()) {
-      expect(entry.executable).toBe('recode')
-      expect(entry.args.slice(0, 2)).toEqual([
-        'codex',
-        '--dangerously-bypass-approvals-and-sandbox',
-      ])
-    }
 
-    hive.store.stopAgentRun(hive.store.getActiveRunByAgentId(workspace.id, worker.id)?.runId ?? '')
-    await expect
-      .poll(() => hive.store.getActiveRunByAgentId(workspace.id, worker.id), { timeout: 5_000 })
-      .toBeUndefined()
-
-    const singleAlias = await fetch(`${base}/api/settings/command-presets/codex/alias`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ alias: 'mycodex' }),
+    const byAgent = new Map(entries().map((entry) => [entry.agentId, entry]))
+    expect(byAgent.get(orchestratorId)).toMatchObject({
+      executable: 'codex',
+      args: ['--dangerously-bypass-approvals-and-sandbox'],
     })
-    expect(singleAlias.status).toBe(200)
-    const restarted = await fetch(
-      `${base}/api/workspaces/${workspace.id}/agents/${worker.id}/start`,
-      { method: 'POST', headers, body: '{}' }
-    )
-    expect(restarted.status).toBe(201)
-    await expect
-      .poll(
-        () =>
-          entries().filter((entry) => entry.agentId === worker.id && entry.executable === 'mycodex')
-            .length === 1 &&
-          Boolean(hive.store.getActiveRunByAgentId(workspace.id, worker.id)?.startupReadyAt),
-        { timeout: 10_000 }
-      )
-      .toBe(true)
-    const relaunched = entries().find(
-      (entry) => entry.agentId === worker.id && entry.executable === 'mycodex'
-    )
-    expect(relaunched?.args).toEqual(['--dangerously-bypass-approvals-and-sandbox'])
+    expect(byAgent.get(worker.id)).toMatchObject({
+      executable: 'recode',
+      args: ['codex', '--dangerously-bypass-approvals-and-sandbox'],
+    })
+    expect(byAgent.get(spawned.worker_id)).toMatchObject({
+      executable: 'mycodex',
+      args: ['--dangerously-bypass-approvals-and-sandbox'],
+    })
+
+    const removed = await fetch(`${base}/api/settings/cli-aliases/mycodex-alias`, {
+      method: 'DELETE',
+      headers,
+    })
+    expect(removed.status).toBe(204)
+    expect(hive.store.settings.getCommandPreset('mycodex-alias')).toBeUndefined()
+    expect(hive.store.settings.getCommandPreset('codex')?.isBuiltin).toBe(true)
+    expect(hive.store.settings.getCommandPreset('recode-codex')?.alias).toBe('recode codex')
   } finally {
     await hive.close()
     removeTestPath(root)

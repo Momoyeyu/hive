@@ -506,7 +506,7 @@ const PresetAgentChip = ({
     active={active}
     command={preset.alias || preset.command}
     displayName={preset.displayName}
-    logoPresetId={preset.id}
+    logoPresetId={preset.basePresetId ?? preset.id}
     notFound={preset.available === false}
     testId={`agent-radio-${preset.id}`}
     onSelect={onSelect}

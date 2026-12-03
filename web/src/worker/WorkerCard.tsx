@@ -153,7 +153,7 @@ export const WorkerCard = ({
       >
         <div className="worker-card__identity-row">
           <CliAgentAvatar
-            commandPresetId={worker.commandPresetId}
+            commandPresetId={worker.basePresetId ?? worker.commandPresetId}
             customAvatar={worker.avatar}
             workerRole={worker.role}
             size={40}
@@ -393,7 +393,7 @@ const MobileWorkerRow = ({
         }
       >
         <CliAgentAvatar
-          commandPresetId={worker.commandPresetId}
+          commandPresetId={worker.basePresetId ?? worker.commandPresetId}
           customAvatar={worker.avatar}
           workerRole={worker.role}
           size={40}

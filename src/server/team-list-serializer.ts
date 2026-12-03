@@ -11,6 +11,7 @@ type SerializeTeamListItemOptions = {
 export const serializeTeamListItem = (
   {
     avatar,
+    basePresetId,
     commandPresetId,
     configuredCommand,
     configuredModel,
@@ -39,6 +40,7 @@ export const serializeTeamListItem = (
   ...(options.includeAvatar === true && avatar ? { avatar } : {}),
   last_pty_line: lastPtyLine ?? null,
   command_preset_id: commandPresetId ?? null,
+  ...(basePresetId ? { base_preset_id: basePresetId } : {}),
   startup_ready_at: startupReadyAt ?? null,
   ...(ephemeral === true ? { ephemeral: true } : {}),
   ...(spawnedBy ? { spawned_by: spawnedBy } : {}),

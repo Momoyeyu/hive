@@ -22,16 +22,25 @@ const CLI_ICON_MAP: Record<string, string> = {
  * Renders a preset logo with an error fallback to Lucide Terminal.
  * For opencode, adds a light background for high contrast in dark mode (spec §6.3).
  */
-const PresetIcon = ({ id, className }: { id: string; className?: string }) => {
+const PresetIcon = ({
+  id,
+  logoId,
+  className,
+}: {
+  id: string
+  logoId?: string | null | undefined
+  className?: string
+}) => {
   const [error, setError] = useState(false)
-  const logoSrc = CLI_ICON_MAP[id]
+  const brand = logoId || id
+  const logoSrc = CLI_ICON_MAP[brand]
   if (logoSrc && !error) {
     return (
       <img
         src={logoSrc}
         alt=""
         onError={() => setError(true)}
-        className={`${className} object-contain rounded-xs ${id === 'opencode' ? 'bg-[#ebebeb] p-[1px]' : ''}`}
+        className={`${className} object-contain rounded-xs ${brand === 'opencode' ? 'bg-[#ebebeb] p-[1px]' : ''}`}
       />
     )
   }
@@ -97,7 +106,11 @@ export const WorkspaceCommandPresetSelect = ({
         {label ?? t('workspace.preset.label')}
       </span>
       <div ref={containerRef} className="cli-select group relative">
-        <PresetIcon id={value} className="cli-select__leading w-3.5 h-3.5" />
+        <PresetIcon
+          id={value}
+          logoId={selected?.basePresetId ?? undefined}
+          className="cli-select__leading w-3.5 h-3.5"
+        />
         <button
           type="button"
           aria-haspopup="listbox"
@@ -141,7 +154,11 @@ export const WorkspaceCommandPresetSelect = ({
                     className="cli-select__check"
                     style={{ opacity: isSelected ? 1 : 0 }}
                   />
-                  <PresetIcon id={preset.id} className="w-3.5 h-3.5 text-ter shrink-0" />
+                  <PresetIcon
+                    id={preset.id}
+                    logoId={preset.basePresetId ?? undefined}
+                    className="w-3.5 h-3.5 text-ter shrink-0"
+                  />
                   <span className="flex min-w-0 flex-col">
                     <span>
                       {preset.displayName}

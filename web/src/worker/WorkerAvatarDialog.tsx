@@ -72,7 +72,7 @@ export const WorkerAvatarDialog = ({ onClose, onSave, worker }: WorkerAvatarDial
             <div className="worker-avatar-dialog__body">
               <WorkerAvatarPicker
                 avatar={avatar}
-                commandPresetId={worker.commandPresetId}
+                commandPresetId={worker.basePresetId ?? worker.commandPresetId}
                 disabled={saving}
                 onChange={setAvatar}
                 workerRole={worker.role}

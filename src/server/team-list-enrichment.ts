@@ -78,7 +78,11 @@ export const enrichTeamList = (
         ? readConfiguredModel(config.args ?? [], config.command)
         : null
     if (line !== null) next.lastPtyLine = line
-    if (presetId !== null) next.commandPresetId = presetId
+    if (presetId !== null) {
+      next.commandPresetId = presetId
+      const preset = store.settings.getCommandPreset(presetId)
+      if (preset?.basePresetId) next.basePresetId = preset.basePresetId
+    }
     next.startupReadyAt =
       store.getActiveRunByAgentId?.(workspaceId, worker.id)?.startupReadyAt ?? null
     return next

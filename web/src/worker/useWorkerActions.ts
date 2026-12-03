@@ -30,10 +30,10 @@ const getTerminalInputProfileForPreset = (
 const getWorkerTerminalInputProfile = (
   workers: TeamListItem[],
   workerId: string
-): TerminalInputProfile =>
-  getTerminalInputProfileForPreset(
-    workers.find((worker) => worker.id === workerId)?.commandPresetId
-  )
+): TerminalInputProfile => {
+  const worker = workers.find((item) => item.id === workerId)
+  return getTerminalInputProfileForPreset(worker?.basePresetId ?? worker?.commandPresetId)
+}
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)

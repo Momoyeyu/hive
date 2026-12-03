@@ -68,6 +68,7 @@ export interface TeamListItem {
    * — in that case the UI falls back to the role-letter avatar.
    */
   commandPresetId?: string
+  basePresetId?: string | null
   /** Lifecycle marker — true for one-shot workers spawned by `team spawn
    *  --ephemeral`, `team review`, or by the workflow runner (auto-dismissed after their
    *  dispatch). Drives the team panel's visual distinction so workflow-spawned
@@ -108,6 +109,7 @@ export interface TeamListItemPayload {
   avatar?: string | null
   last_pty_line: string | null
   command_preset_id: string | null
+  base_preset_id?: string | null
   /** Epoch ms when post-start injection finished; null if the worker has no ready run. */
   startup_ready_at: number | null
   ephemeral?: boolean

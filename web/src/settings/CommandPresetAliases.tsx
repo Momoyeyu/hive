@@ -1,127 +1,30 @@
 import {
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleAlert,
-  Loader2,
+  Plus,
   SquareTerminal,
+  Trash2,
   TriangleAlert,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 
-import { type CommandPreset, listCommandPresets, setCommandPresetAlias } from '../api.js'
+import { type CommandPreset, createCliAlias, deleteCliAlias, listCommandPresets } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { CliAgentLogo } from '../worker/CliAgentAvatar.js'
 
-const PAGE_SIZE = 4
-
-const AliasRow = ({
-  preset,
-  onSaved,
-}: {
-  preset: CommandPreset
-  onSaved: (updated: CommandPreset) => void
-}) => {
-  const { t } = useI18n()
-  const initial = preset.alias ?? ''
-  const [value, setValue] = useState(initial)
-  const [savedValue, setSavedValue] = useState(initial)
-  const [hasAlias, setHasAlias] = useState(Boolean(preset.alias))
-  const [available, setAvailable] = useState(preset.available)
-  const [saving, setSaving] = useState(false)
-  const savingRef = useRef(false)
-  const [status, setStatus] = useState<'saved' | 'error' | null>(null)
-
-  const save = async () => {
-    const next = value.trim()
-    if (next === savedValue || savingRef.current) return
-    savingRef.current = true
-    setSaving(true)
-    setStatus(null)
-    try {
-      const updated = await setCommandPresetAlias(preset.id, next || null)
-      const normalized = updated.alias ?? ''
-      setValue(normalized)
-      setSavedValue(normalized)
-      setHasAlias(Boolean(updated.alias))
-      setAvailable(updated.available)
-      setStatus('saved')
-      onSaved(updated)
-    } catch {
-      setStatus('error')
-    } finally {
-      savingRef.current = false
-      setSaving(false)
-    }
-  }
-
-  const missing = hasAlias && !available && status !== 'error'
-
-  return (
-    <div className="flex items-center gap-2" data-testid={`settings-cli-alias-row-${preset.id}`}>
-      <span
-        className="flex w-24 shrink-0 items-center gap-1.5"
-        title={`${preset.displayName} (${preset.command})`}
-      >
-        <CliAgentLogo commandPresetId={preset.id} size={16} />
-        <span className="truncate text-xs font-medium text-pri">{preset.displayName}</span>
-      </span>
-      <input
-        type="text"
-        aria-label={`${preset.displayName} alias`}
-        data-testid={`settings-cli-alias-${preset.id}`}
-        className="input mono !h-7 !px-2 !py-0 !text-xs"
-        placeholder={preset.command}
-        value={value}
-        disabled={saving}
-        onChange={(event) => {
-          setStatus(null)
-          setValue(event.target.value)
-        }}
-        onBlur={() => {
-          void save()
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') return
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return
-          void save()
-          event.currentTarget.blur()
-        }}
-      />
-      <span className="flex w-3.5 shrink-0 items-center justify-center">
-        {saving ? (
-          <Loader2 size={12} className="animate-spin text-ter" aria-hidden />
-        ) : status === 'error' ? (
-          <span role="alert" title={t('settings.saveError')} style={{ color: 'var(--status-red)' }}>
-            <CircleAlert size={12} aria-hidden />
-            <span className="sr-only">{t('settings.saveError')}</span>
-          </span>
-        ) : missing ? (
-          <span
-            role="status"
-            title={t('settings.aliases.notFound')}
-            style={{ color: 'var(--status-yellow)' }}
-          >
-            <TriangleAlert size={12} aria-hidden />
-            <span className="sr-only">{t('settings.aliases.notFound')}</span>
-          </span>
-        ) : status === 'saved' ? (
-          <span role="status" style={{ color: 'var(--status-green)' }}>
-            <Check size={12} aria-hidden />
-            <span className="sr-only">{t('settings.webhook.saved')}</span>
-          </span>
-        ) : null}
-      </span>
-    </div>
-  )
-}
+const PAGE_SIZE = 3
 
 export const CommandPresetAliases = () => {
   const { t } = useI18n()
   const [presets, setPresets] = useState<CommandPreset[]>([])
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState(0)
+  const [basePresetId, setBasePresetId] = useState('codex')
+  const [name, setName] = useState('')
+  const [command, setCommand] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -138,11 +41,50 @@ export const CommandPresetAliases = () => {
     }
   }, [])
 
-  const pageCount = Math.max(1, Math.ceil(presets.length / PAGE_SIZE))
+  const basePresets = presets.filter((preset) => !preset.isAlias)
+  const aliases = presets.filter((preset) => preset.isAlias)
+  const selectedBase = basePresets.find((preset) => preset.id === basePresetId) ?? basePresets[0]
+  const effectiveBaseId = selectedBase?.id ?? ''
+  const pageCount = Math.max(1, Math.ceil(aliases.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
-  const visible = presets.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
-  const configuredCount = presets.filter((preset) => Boolean(preset.alias)).length
-  const configuredLabel = t('settings.aliases.configured', { count: configuredCount })
+  const visible = aliases.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
+
+  const handleCreate = async (event: FormEvent) => {
+    event.preventDefault()
+    if (busy || !effectiveBaseId || !name.trim() || !command.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const created = await createCliAlias({
+        id: name.trim(),
+        command: command.trim(),
+        basePresetId: effectiveBaseId,
+      })
+      const next = [...presets, created]
+      setPresets(next)
+      setPage(Math.max(0, Math.ceil(next.filter((item) => item.isAlias).length / PAGE_SIZE) - 1))
+      setName('')
+      setCommand('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('settings.saveError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDelete = async (alias: CommandPreset) => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteCliAlias(alias.id)
+      setPresets((current) => current.filter((item) => item.id !== alias.id))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('settings.saveError'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <details className="settings-details group" data-testid="settings-cli-aliases">
@@ -152,9 +94,9 @@ export const CommandPresetAliases = () => {
           <span>{t('settings.aliases.label')}</span>
         </div>
         <div className="flex items-center gap-2">
-          {configuredCount > 0 ? (
+          {aliases.length > 0 ? (
             <span className="rounded bg-3 px-1.5 py-0.5 text-[10px] font-medium text-sec">
-              {configuredLabel}
+              {t('settings.aliases.configured', { count: aliases.length })}
             </span>
           ) : null}
           <ChevronDown
@@ -170,49 +112,139 @@ export const CommandPresetAliases = () => {
         </p>
         {loaded ? (
           <>
-            <div className="flex flex-col gap-1.5">
-              {visible.map((preset) => (
-                <AliasRow
-                  key={preset.id}
-                  preset={preset}
-                  onSaved={(updated) =>
-                    setPresets((current) =>
-                      current.map((item) => (item.id === updated.id ? updated : item))
-                    )
-                  }
-                />
-              ))}
-            </div>
+            {aliases.length === 0 ? (
+              <p className="text-xs text-ter">{t('settings.aliases.empty')}</p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {visible.map((alias) => (
+                  <div
+                    key={alias.id}
+                    className="flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-0)] px-2 py-1.5"
+                    data-testid={`settings-cli-alias-row-${alias.id}`}
+                  >
+                    <CliAgentLogo commandPresetId={alias.basePresetId ?? alias.id} size={16} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-medium text-pri">
+                        {alias.displayName}
+                      </span>
+                      <span className="mono block truncate text-[11px] text-ter">
+                        {alias.alias}
+                      </span>
+                    </span>
+                    {!alias.available ? (
+                      <span
+                        role="status"
+                        title={t('settings.aliases.notFound')}
+                        style={{ color: 'var(--status-yellow)' }}
+                      >
+                        <TriangleAlert size={12} aria-hidden />
+                        <span className="sr-only">{t('settings.aliases.notFound')}</span>
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--danger !h-6 !w-6 !p-0"
+                      aria-label={t('settings.aliases.deleteAria', { name: alias.displayName })}
+                      disabled={busy}
+                      onClick={() => void handleDelete(alias)}
+                    >
+                      <Trash2 size={12} aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             {pageCount > 1 ? (
-              <div className="mt-2.5 flex items-center justify-between">
-                <span className="text-[11px] text-ter">
-                  {configuredCount > 0 ? configuredLabel : ''}
+              <div className="mt-2 flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  className="icon-btn !h-6 !w-6 !p-0"
+                  aria-label={t('settings.aliases.prevPage')}
+                  disabled={currentPage === 0}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  <ChevronLeft size={13} aria-hidden />
+                </button>
+                <span className="mono min-w-8 text-center text-[11px] text-ter tabular-nums">
+                  {currentPage + 1} / {pageCount}
                 </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    className="icon-btn !h-6 !w-6 !p-0"
-                    aria-label={t('settings.aliases.prevPage')}
-                    disabled={currentPage === 0}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    <ChevronLeft size={13} aria-hidden />
-                  </button>
-                  <span className="mono min-w-8 text-center text-[11px] text-ter tabular-nums">
-                    {currentPage + 1} / {pageCount}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn !h-6 !w-6 !p-0"
-                    aria-label={t('settings.aliases.nextPage')}
-                    disabled={currentPage >= pageCount - 1}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    <ChevronRight size={13} aria-hidden />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="icon-btn !h-6 !w-6 !p-0"
+                  aria-label={t('settings.aliases.nextPage')}
+                  disabled={currentPage >= pageCount - 1}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  <ChevronRight size={13} aria-hidden />
+                </button>
               </div>
             ) : null}
+            <form
+              onSubmit={(event) => void handleCreate(event)}
+              className="mt-3 flex flex-col gap-2 border-t border-[var(--border)] pt-3"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex min-w-0 flex-col gap-1">
+                  <span className="text-[11px] text-ter">{t('settings.aliases.baseCli')}</span>
+                  <select
+                    aria-label={t('settings.aliases.baseCli')}
+                    data-testid="settings-cli-alias-base"
+                    className="input !h-7 !bg-[var(--bg-0)] !px-2 !py-0 !text-xs"
+                    value={effectiveBaseId}
+                    disabled={busy || basePresets.length === 0}
+                    onChange={(event) => setBasePresetId(event.target.value)}
+                  >
+                    {basePresets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-w-0 flex-col gap-1">
+                  <span className="text-[11px] text-ter">{t('settings.aliases.nameLabel')}</span>
+                  <input
+                    type="text"
+                    aria-label="Alias name"
+                    data-testid="settings-cli-alias-name"
+                    className="input mono !h-7 !bg-[var(--bg-0)] !px-2 !py-0 !text-xs"
+                    placeholder={t('settings.aliases.namePlaceholder', {
+                      command: selectedBase?.command ?? 'codex',
+                    })}
+                    value={name}
+                    disabled={busy}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="flex items-end gap-2">
+                <input
+                  type="text"
+                  aria-label="Alias command"
+                  data-testid="settings-cli-alias-command"
+                  className="input mono !h-7 !bg-[var(--bg-0)] !px-2 !py-0 !text-xs"
+                  placeholder={t('settings.aliases.commandPlaceholder', {
+                    command: selectedBase?.command ?? 'codex',
+                  })}
+                  value={command}
+                  disabled={busy}
+                  onChange={(event) => setCommand(event.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="icon-btn icon-btn--primary !h-7 shrink-0 !px-2.5 !text-xs"
+                  disabled={busy || !effectiveBaseId || !name.trim() || !command.trim()}
+                >
+                  <Plus size={12} aria-hidden />
+                  {t('settings.aliases.add')}
+                </button>
+              </div>
+              {error ? (
+                <p className="text-xs" style={{ color: 'var(--status-red)' }} role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </form>
           </>
         ) : null}
       </div>

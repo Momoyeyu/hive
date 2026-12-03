@@ -15,14 +15,16 @@ import type { UiLanguage } from '../../src/shared/ui-language.js'
 
 import {
   type CommandPreset,
+  type CreateCliAliasInput,
+  createCliAlias,
+  deleteCliAlias,
   listCommandPresets,
-  setCommandPresetAlias,
 } from './command-presets-api.js'
 import type { ApiTransport } from './transport/api-transport.js'
 import { directTransport } from './transport/direct-transport.js'
 
-export type { CommandPreset, OpenTargetId, OpenWorkspaceErrorCode }
-export { listCommandPresets, setCommandPresetAlias }
+export type { CommandPreset, CreateCliAliasInput, OpenTargetId, OpenWorkspaceErrorCode }
+export { createCliAlias, deleteCliAlias, listCommandPresets }
 
 // The seam every /api/* call rides. DirectTransport (desktop) is the default and never imports the
 // tunnel code; M5b's mobile entry swaps in createTunnelTransport before the React app mounts.
@@ -43,6 +45,7 @@ const fromPayload = (payload: TeamListItemPayload): TeamListItem => ({
   ...(payload.avatar ? { avatar: payload.avatar } : {}),
   ...(payload.last_pty_line ? { lastPtyLine: payload.last_pty_line } : {}),
   ...(payload.command_preset_id ? { commandPresetId: payload.command_preset_id } : {}),
+  ...(payload.base_preset_id ? { basePresetId: payload.base_preset_id } : {}),
   ...(payload.startup_ready_at != null ? { startupReadyAt: payload.startup_ready_at } : {}),
   ...(payload.ephemeral === true ? { ephemeral: true as const } : {}),
   ...(payload.spawned_by ? { spawnedBy: payload.spawned_by } : {}),
@@ -70,7 +73,6 @@ const isStaleUiSession = async (response: Response): Promise<boolean> => {
 
 export const initializeUiSession = async (): Promise<void> => {
   if (!activeTransportRequiresUiSession()) return
-
   const response = await activeTransport.fetch('/api/ui/session', { mode: 'same-origin' })
   if (!response.ok) {
     throw new Error('Failed to initialize UI session')
@@ -90,14 +92,12 @@ const refreshUiSession = (): Promise<void> => {
 export const apiFetch = async (input: string, init?: RequestInit): Promise<Response> => {
   const response = await activeTransport.fetch(input, init)
   if (!activeTransportRequiresUiSession() || !(await isStaleUiSession(response))) return response
-
   await refreshUiSession()
   return activeTransport.fetch(input, init)
 }
 
 export const listWorkspaces = async (): Promise<WorkspaceSummary[]> => {
   const response = await apiFetch('/api/workspaces')
-
   if (!response.ok) {
     throw new Error('Failed to load workspaces')
   }

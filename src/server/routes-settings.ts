@@ -1,5 +1,6 @@
 import { isCommandAvailableOnPath } from './agent-command-resolver.js'
-import { getPresetProbeCommand, normalizeCommandAlias } from './command-preset-alias.js'
+import type { CliAliasRecord } from './cli-alias-store.js'
+import { getPresetProbeCommand } from './command-preset-alias.js'
 import { BadRequestError, ForbiddenError } from './http-errors.js'
 import {
   isRemoteConfigKey,
@@ -26,7 +27,6 @@ import {
 type CommandPresetBody = {
   display_name: string
   command: string
-  alias?: string | null
   args: string[]
   env: Record<string, string>
   resume_args_template: string | null
@@ -50,6 +50,8 @@ const serializeCommandPreset = (preset: {
   displayName: string
   command: string
   alias: string | null
+  basePresetId?: string | null
+  isAlias?: boolean
   args: string[]
   env: Record<string, string>
   resumeArgsTemplate: string | null
@@ -64,6 +66,8 @@ const serializeCommandPreset = (preset: {
     display_name: preset.displayName,
     command: preset.command,
     alias: preset.alias,
+    base_preset_id: preset.basePresetId ?? null,
+    is_alias: preset.isAlias === true,
     args: preset.args,
     env: preset.env,
     resume_args_template: preset.resumeArgsTemplate,
@@ -71,6 +75,35 @@ const serializeCommandPreset = (preset: {
     yolo_args_template: preset.yoloArgsTemplate,
     is_builtin: preset.isBuiltin,
     available,
+  }
+}
+
+const serializeCliAlias = (alias: CliAliasRecord) => ({
+  id: alias.id,
+  display_name: alias.displayName,
+  command: alias.command,
+  base_preset_id: alias.basePresetId,
+  created_at: alias.createdAt,
+  updated_at: alias.updatedAt,
+})
+
+const readCliAliasBody = async (
+  request: Parameters<RouteDefinition['handler']>[0]['request'],
+  allowed: string[]
+) => {
+  const body = await readJsonBody<Record<string, unknown>>(request)
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !allowed.includes(key))
+  )
+    throw new BadRequestError(`Invalid CLI alias fields; expected ${allowed.join(', ')}`)
+  return {
+    ...(body.id !== undefined ? { id: body.id as string } : {}),
+    ...(body.display_name !== undefined ? { displayName: body.display_name as string | null } : {}),
+    command: body.command as string,
+    basePresetId: body.base_preset_id as string,
   }
 }
 
@@ -101,7 +134,6 @@ const readCommandPresetBody = async (
   return {
     displayName: body.display_name ?? '',
     command: body.command ?? '',
-    ...(body.alias !== undefined ? { alias: normalizeCommandAlias(body.alias) } : {}),
     args: body.args ?? [],
     env: body.env ?? {},
     resumeArgsTemplate: body.resume_args_template ?? null,
@@ -182,30 +214,54 @@ export const settingsRoutes: RouteDefinition[] = [
       )
     }
   ),
+  route('GET', '/api/settings/cli-aliases', ({ request, response, store }) => {
+    requireUiTokenFromRequest(request, store.validateUiToken, store.authorizeRemoteTunnelRequest)
+    sendJson(response, 200, store.settings.listCliAliases().map(serializeCliAlias))
+  }),
+  route('POST', '/api/settings/cli-aliases', async ({ request, response, store }) => {
+    requireUiTokenFromRequest(request, store.validateUiToken, store.authorizeRemoteTunnelRequest)
+    const input = await readCliAliasBody(request, [
+      'id',
+      'display_name',
+      'command',
+      'base_preset_id',
+    ])
+    const created = store.settings.createCliAlias({
+      id: input.id as string,
+      command: input.command,
+      basePresetId: input.basePresetId,
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+    })
+    const projected = store.settings.getCommandPreset(created.id)
+    if (!projected) throw new Error('Created CLI alias could not be resolved')
+    sendJson(response, 201, serializeCommandPreset(projected))
+  }),
   route(
     'PUT',
-    '/api/settings/command-presets/:presetId/alias',
+    '/api/settings/cli-aliases/:aliasId',
     async ({ params, request, response, store }) => {
       requireUiTokenFromRequest(request, store.validateUiToken, store.authorizeRemoteTunnelRequest)
-      const presetId = getRequiredParam(response, params, 'presetId', 'Preset id is required')
-      if (!presetId) return
-      const body = await readJsonBody<Record<string, unknown>>(request)
-      if (
-        !body ||
-        typeof body !== 'object' ||
-        Array.isArray(body) ||
-        Object.keys(body).some((key) => key !== 'alias') ||
-        !Object.hasOwn(body, 'alias')
-      )
-        throw new BadRequestError('Expected { alias: string | null }')
-      const alias = normalizeCommandAlias(body.alias)
-      sendJson(
-        response,
-        200,
-        serializeCommandPreset(store.settings.setCommandPresetAlias(presetId, alias))
-      )
+      const aliasId = getRequiredParam(response, params, 'aliasId', 'Alias id is required')
+      if (!aliasId) return
+      const input = await readCliAliasBody(request, ['display_name', 'command', 'base_preset_id'])
+      const updated = store.settings.updateCliAlias(aliasId, {
+        command: input.command,
+        basePresetId: input.basePresetId,
+        ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      })
+      const projected = store.settings.getCommandPreset(updated.id)
+      if (!projected) throw new Error('Updated CLI alias could not be resolved')
+      sendJson(response, 200, serializeCommandPreset(projected))
     }
   ),
+  route('DELETE', '/api/settings/cli-aliases/:aliasId', ({ params, request, response, store }) => {
+    requireUiTokenFromRequest(request, store.validateUiToken, store.authorizeRemoteTunnelRequest)
+    const aliasId = getRequiredParam(response, params, 'aliasId', 'Alias id is required')
+    if (!aliasId) return
+    store.settings.deleteCliAlias(aliasId)
+    response.statusCode = 204
+    response.end()
+  }),
   route(
     'DELETE',
     '/api/settings/command-presets/:presetId',
