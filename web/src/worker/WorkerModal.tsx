@@ -190,6 +190,7 @@ export const WorkerModal = ({
                     <CliAgentAvatar
                       commandPresetId={worker.basePresetId ?? worker.commandPresetId}
                       customAvatar={worker.avatar}
+                      isAlias={Boolean(worker.basePresetId)}
                       workerRole={worker.role}
                       size={48}
                     />

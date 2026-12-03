@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { Terminal } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 
 import type { WorkerRole } from '../../../src/shared/types.js'
 import { RoleAvatar } from './RoleAvatar.js'
@@ -15,6 +16,8 @@ type CliAgentAvatarProps = {
    * avatar so old data never renders blank.
    */
   commandPresetId?: string | undefined
+  /** Marks a named alias wrapping the base preset with a corner badge. */
+  isAlias?: boolean
   /** Used by the fallback path only. */
   workerRole: WorkerRole
   size?: number
@@ -24,6 +27,7 @@ type CliAgentAvatarProps = {
 type CliAgentLogoProps = {
   commandPresetId?: string | undefined
   fallback?: ReactNode
+  isAlias?: boolean
   size?: number
   testId?: string
 }
@@ -61,20 +65,43 @@ const ringColorByStatus: Record<Exclude<StatusRing, 'none'>, string> = {
 const getKnownLogo = (commandPresetId: string | undefined): LogoSpec | null =>
   commandPresetId ? (LOGO_REGISTRY[commandPresetId] ?? null) : null
 
+const AliasBadge = ({ size }: { size: number }) => {
+  const badgeSize = Math.max(8, Math.round(size * 0.42))
+  const glyphSize = Math.max(6, Math.round(badgeSize * 0.72))
+  return (
+    <span
+      data-testid="cli-alias-badge"
+      className="absolute right-0 bottom-0 flex items-center justify-center rounded-tl-[4px] border-t border-l"
+      style={{
+        width: `${badgeSize}px`,
+        height: `${badgeSize}px`,
+        background: 'var(--bg-1)',
+        borderColor: 'color-mix(in oklab, var(--text-primary) 18%, transparent)',
+        color: 'var(--accent)',
+      }}
+    >
+      <Terminal size={glyphSize} strokeWidth={2.5} aria-hidden />
+    </span>
+  )
+}
+
 export const CliAgentLogo = ({
   commandPresetId,
   fallback = null,
+  isAlias = false,
   size = 20,
   testId = 'cli-agent-logo',
 }: CliAgentLogoProps) => {
   const logo = getKnownLogo(commandPresetId)
-  if (!logo) return fallback
-  const innerSize = Math.round(size * 0.78)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  if (!logo || failedSrc === logo.src) return fallback
+  const innerSize = Math.round(size * (isAlias && size >= 32 ? 0.72 : 0.78))
   return (
     <span
       data-testid={testId}
       data-command-preset={commandPresetId}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded"
+      data-alias={isAlias || undefined}
+      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded"
       aria-hidden
       style={{
         width: `${size}px`,
@@ -89,8 +116,10 @@ export const CliAgentLogo = ({
         decoding="sync"
         width={innerSize}
         height={innerSize}
+        onError={() => setFailedSrc(logo.src)}
         style={{ width: `${innerSize}px`, height: `${innerSize}px`, objectFit: 'contain' }}
       />
+      {isAlias ? <AliasBadge size={size} /> : null}
     </span>
   )
 }
@@ -105,6 +134,7 @@ export const CliAgentLogo = ({
 export const CliAgentAvatar = ({
   commandPresetId,
   customAvatar,
+  isAlias = false,
   workerRole,
   size = 32,
   statusRing = 'none',
@@ -142,12 +172,13 @@ export const CliAgentAvatar = ({
     return <RoleAvatar role={workerRole} size={size} statusRing={statusRing} />
   }
 
-  const innerSize = Math.round(size * 0.78)
+  const innerSize = Math.round(size * (isAlias && size >= 32 ? 0.72 : 0.78))
   return (
     <span
       data-testid="cli-agent-avatar"
       data-command-preset={commandPresetId}
       data-status-ring={statusRing}
+      data-alias={isAlias || undefined}
       className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded"
       aria-hidden
       style={{
@@ -166,6 +197,7 @@ export const CliAgentAvatar = ({
         height={innerSize}
         style={{ width: `${innerSize}px`, height: `${innerSize}px`, objectFit: 'contain' }}
       />
+      {isAlias ? <AliasBadge size={size} /> : null}
     </span>
   )
 }

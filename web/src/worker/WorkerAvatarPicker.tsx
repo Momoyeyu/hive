@@ -20,6 +20,7 @@ type WorkerAvatarPickerProps = {
   avatar?: string | null
   commandPresetId?: string | undefined
   disabled?: boolean
+  isAlias?: boolean
   onChange: (avatar: string | null) => void
   workerRole: WorkerRole
   showStatus?: boolean
@@ -94,6 +95,7 @@ export const WorkerAvatarPicker = ({
   avatar,
   commandPresetId,
   disabled = false,
+  isAlias = false,
   onChange,
   workerRole,
   showStatus = false,
@@ -156,6 +158,7 @@ export const WorkerAvatarPicker = ({
           <CliAgentAvatar
             commandPresetId={commandPresetId}
             customAvatar={avatar}
+            isAlias={isAlias}
             workerRole={workerRole}
             size={56}
           />

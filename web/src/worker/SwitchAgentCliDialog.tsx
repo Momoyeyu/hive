@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useRef, useState } from 'react'
+import { parseCommandAlias } from '../../../src/server/command-preset-alias.js'
 import {
   type CommandPreset,
   getAgentLaunchConfig,
@@ -46,7 +47,24 @@ export const SwitchAgentCliDialog = ({
         if (!active) return
         setPresets(items)
         setSelected(config?.command_preset_id ?? '')
-        setCurrentCommand(config ? JSON.stringify([config.command, ...config.args]) : null)
+        if (!config) {
+          setCurrentCommand(null)
+          return
+        }
+        const preset = items.find((item) => item.id === config.command_preset_id)
+        if (preset?.alias && preset.command === config.command) {
+          try {
+            const parsed = parseCommandAlias(preset.alias)
+            setCurrentCommand(
+              JSON.stringify([parsed.command, ...parsed.prefixArgs, ...config.args])
+            )
+            return
+          } catch {
+            setCurrentCommand(JSON.stringify([config.command, ...config.args]))
+            return
+          }
+        }
+        setCurrentCommand(JSON.stringify([config.command, ...config.args]))
       })
       .catch((e: unknown) => {
         if (active) {

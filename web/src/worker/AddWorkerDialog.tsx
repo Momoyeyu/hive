@@ -257,6 +257,7 @@ export const AddWorkerDialog = ({
                   avatar={avatar}
                   commandPresetId={selectedPreset?.basePresetId ?? (commandPresetId || undefined)}
                   disabled={Boolean(writeDisabledReason)}
+                  isAlias={Boolean(selectedPreset?.isAlias)}
                   onChange={onAvatarChange}
                   workerRole={workerRole}
                   showStatus

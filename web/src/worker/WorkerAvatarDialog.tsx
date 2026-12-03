@@ -74,6 +74,7 @@ export const WorkerAvatarDialog = ({ onClose, onSave, worker }: WorkerAvatarDial
                 avatar={avatar}
                 commandPresetId={worker.basePresetId ?? worker.commandPresetId}
                 disabled={saving}
+                isAlias={Boolean(worker.basePresetId)}
                 onChange={setAvatar}
                 workerRole={worker.role}
                 showStatus

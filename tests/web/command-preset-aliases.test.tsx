@@ -7,19 +7,24 @@ import {
   type CommandPreset,
   createCliAlias,
   deleteCliAlias,
+  getAgentLaunchConfig,
   listCommandPresets,
 } from '../../web/src/api.js'
 import { CommandPresetAliases } from '../../web/src/settings/CommandPresetAliases.js'
+import { SwitchAgentCliDialog } from '../../web/src/worker/SwitchAgentCliDialog.js'
 
 vi.mock('../../web/src/api.js', () => ({
   createCliAlias: vi.fn(),
   deleteCliAlias: vi.fn(),
+  getAgentLaunchConfig: vi.fn(),
   listCommandPresets: vi.fn(),
+  switchAgentCli: vi.fn(),
 }))
 
 const listPresets = vi.mocked(listCommandPresets)
 const createAlias = vi.mocked(createCliAlias)
 const removeAlias = vi.mocked(deleteCliAlias)
+const getLaunchConfig = vi.mocked(getAgentLaunchConfig)
 
 const openAliases = async () => {
   const details = await screen.findByTestId('settings-cli-aliases')
@@ -85,6 +90,9 @@ test('creates a named alias bound to a CLI while keeping native presets untouche
   const row = await within(details).findByTestId('settings-cli-alias-row-recode-codex')
   expect(within(row).getByText('recode-codex')).toBeInTheDocument()
   expect(within(row).getByText('recode codex')).toBeInTheDocument()
+  const logo = within(row).getByTestId('cli-agent-logo')
+  expect(logo).toHaveAttribute('data-command-preset', 'codex')
+  expect(logo).toHaveAttribute('data-alias', 'true')
   expect(within(details).getByText('1 configured')).toBeInTheDocument()
 })
 
@@ -132,4 +140,44 @@ test('paginates saved aliases and deletes one without touching native CLIs', asy
   await waitFor(() =>
     expect(within(details).queryByTestId('settings-cli-alias-row-alias-4')).toBeNull()
   )
+})
+
+test('switch CLI dialog shows the resolved wrapper command and badges alias options', async () => {
+  listPresets.mockResolvedValue([
+    nativePreset('codex', 'Codex'),
+    aliasPreset('recode-codex', 'codex', 'recode "corp wrapper" codex'),
+  ])
+  getLaunchConfig.mockResolvedValue({
+    command: 'codex',
+    args: ['--model', 'gpt-x'],
+    command_preset_id: 'recode-codex',
+  })
+
+  render(
+    <SwitchAgentCliDialog
+      workspaceId="ws-1"
+      agentId="agent-1"
+      runId={null}
+      onClose={() => {}}
+      onSaved={() => {}}
+      onStopped={() => {}}
+      onStarted={() => {}}
+    />
+  )
+
+  const dialog = await screen.findByTestId('switch-cli-dialog')
+  expect(
+    await within(dialog).findByText('["recode","corp wrapper","codex","--model","gpt-x"]')
+  ).toBeInTheDocument()
+
+  fireEvent.click(within(dialog).getByTestId('workspace-command-preset'))
+  const nativeOption = within(dialog).getByTestId('workspace-command-preset-option-codex')
+  const nativeLogo = within(nativeOption).getByTestId('cli-agent-logo')
+  expect(nativeLogo).toHaveAttribute('data-command-preset', 'codex')
+  expect(nativeLogo).not.toHaveAttribute('data-alias')
+
+  const aliasOption = within(dialog).getByTestId('workspace-command-preset-option-recode-codex')
+  const aliasLogo = within(aliasOption).getByTestId('cli-agent-logo')
+  expect(aliasLogo).toHaveAttribute('data-command-preset', 'codex')
+  expect(aliasLogo).toHaveAttribute('data-alias', 'true')
 })

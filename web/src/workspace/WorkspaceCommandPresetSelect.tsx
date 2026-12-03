@@ -3,49 +3,22 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { CommandPreset } from '../api.js'
 import { useI18n } from '../i18n.js'
+import { CliAgentLogo } from '../worker/CliAgentAvatar.js'
 
-const CLI_ICON_MAP: Record<string, string> = {
-  claude: '/cli-icons/claude.png',
-  codex: '/cli-icons/codex.png',
-  opencode: '/cli-icons/opencode.svg',
-  gemini: '/cli-icons/gemini.png',
-  hermes: '/cli-icons/hermes.png',
-  kimi: '/cli-icons/kimi.png',
-  qwen: '/cli-icons/qwen.png',
-  pi: '/cli-icons/pi.svg',
-  agy: '/cli-icons/agy.png',
-  cursor: '/cli-icons/cursor.ico',
-  grok: '/cli-icons/grok.ico',
-}
-
-/**
- * Renders a preset logo with an error fallback to Lucide Terminal.
- * For opencode, adds a light background for high contrast in dark mode (spec §6.3).
- */
 const PresetIcon = ({
-  id,
-  logoId,
-  className,
+  preset,
+  size = 18,
 }: {
-  id: string
-  logoId?: string | null | undefined
-  className?: string
-}) => {
-  const [error, setError] = useState(false)
-  const brand = logoId || id
-  const logoSrc = CLI_ICON_MAP[brand]
-  if (logoSrc && !error) {
-    return (
-      <img
-        src={logoSrc}
-        alt=""
-        onError={() => setError(true)}
-        className={`${className} object-contain rounded-xs ${brand === 'opencode' ? 'bg-[#ebebeb] p-[1px]' : ''}`}
-      />
-    )
-  }
-  return <Terminal size={14} className={className} />
-}
+  preset?: CommandPreset | undefined
+  size?: number
+}) => (
+  <CliAgentLogo
+    commandPresetId={preset ? (preset.basePresetId ?? preset.id) : undefined}
+    isAlias={Boolean(preset?.isAlias || preset?.basePresetId)}
+    size={size}
+    fallback={<Terminal size={14} className="shrink-0 text-ter" aria-hidden />}
+  />
+)
 
 type WorkspaceCommandPresetSelectProps = {
   error: string | null
@@ -106,11 +79,9 @@ export const WorkspaceCommandPresetSelect = ({
         {label ?? t('workspace.preset.label')}
       </span>
       <div ref={containerRef} className="cli-select group relative">
-        <PresetIcon
-          id={value}
-          logoId={selected?.basePresetId ?? undefined}
-          className="cli-select__leading w-3.5 h-3.5"
-        />
+        <span className="cli-select__leading flex items-center justify-center">
+          <PresetIcon preset={selected} size={16} />
+        </span>
         <button
           type="button"
           aria-haspopup="listbox"
@@ -122,7 +93,7 @@ export const WorkspaceCommandPresetSelect = ({
           disabled={disabled}
           onClick={() => setOpen((current) => !current)}
         >
-          {buttonLabel}
+          <span className="truncate">{buttonLabel}</span>
         </button>
         <ChevronDown size={14} aria-hidden className="cli-select__trailing" />
         {open && presets.length > 0 ? (
@@ -154,13 +125,9 @@ export const WorkspaceCommandPresetSelect = ({
                     className="cli-select__check"
                     style={{ opacity: isSelected ? 1 : 0 }}
                   />
-                  <PresetIcon
-                    id={preset.id}
-                    logoId={preset.basePresetId ?? undefined}
-                    className="w-3.5 h-3.5 text-ter shrink-0"
-                  />
-                  <span className="flex min-w-0 flex-col">
-                    <span>
+                  <PresetIcon preset={preset} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">
                       {preset.displayName}
                       {isUnavailable ? t('workspace.preset.notFoundSuffix') : ''}
                     </span>

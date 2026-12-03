@@ -130,7 +130,9 @@ export const useWorkerActions = ({
             agentId: result.worker.id,
             agentName: result.worker.name,
             runId: startResult.runId,
-            terminalInputProfile: getTerminalInputProfileForPreset(commandPresetId),
+            terminalInputProfile: getTerminalInputProfileForPreset(
+              result.worker.basePresetId ?? result.worker.commandPresetId ?? commandPresetId
+            ),
             workspaceId,
           })
         })
