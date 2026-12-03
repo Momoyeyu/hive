@@ -1,4 +1,4 @@
-import { FlaskConical, Settings, SquareTerminal, Webhook, X } from 'lucide-react'
+import { FlaskConical, Settings, Webhook, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { getWebhookUrl, saveWebhookUrl } from '../api.js'
@@ -190,14 +190,8 @@ export const SettingsContent = () => {
         />
       </div>
 
-      {/* CLI aliases */}
-      <div className="settings-section">
-        <div className="settings-section__heading">
-          <SquareTerminal size={12} aria-hidden />
-          <span>{t('settings.aliases.label')}</span>
-        </div>
-        <CommandPresetAliases />
-      </div>
+      {/* CLI aliases (advanced, collapsed by default) */}
+      <CommandPresetAliases />
 
       {/* Remote access */}
       <RemoteAccessSection />
