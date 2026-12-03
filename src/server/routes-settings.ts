@@ -1,4 +1,5 @@
 import { isCommandAvailableOnPath } from './agent-command-resolver.js'
+import { getPresetProbeCommand, normalizeCommandAlias } from './command-preset-alias.js'
 import { BadRequestError, ForbiddenError } from './http-errors.js'
 import {
   isRemoteConfigKey,
@@ -25,6 +26,7 @@ import {
 type CommandPresetBody = {
   display_name: string
   command: string
+  alias?: string | null
   args: string[]
   env: Record<string, string>
   resume_args_template: string | null
@@ -47,6 +49,7 @@ const serializeCommandPreset = (preset: {
   id: string
   displayName: string
   command: string
+  alias: string | null
   args: string[]
   env: Record<string, string>
   resumeArgsTemplate: string | null
@@ -54,12 +57,13 @@ const serializeCommandPreset = (preset: {
   yoloArgsTemplate: string[] | null
   isBuiltin: boolean
 }) => {
-  const available = isCommandAvailableOnPath(preset.command, preset.env)
+  const available = isCommandAvailableOnPath(getPresetProbeCommand(preset), preset.env)
 
   return {
     id: preset.id,
     display_name: preset.displayName,
     command: preset.command,
+    alias: preset.alias,
     args: preset.args,
     env: preset.env,
     resume_args_template: preset.resumeArgsTemplate,
@@ -97,6 +101,7 @@ const readCommandPresetBody = async (
   return {
     displayName: body.display_name ?? '',
     command: body.command ?? '',
+    ...(body.alias !== undefined ? { alias: normalizeCommandAlias(body.alias) } : {}),
     args: body.args ?? [],
     env: body.env ?? {},
     resumeArgsTemplate: body.resume_args_template ?? null,
@@ -174,6 +179,30 @@ export const settingsRoutes: RouteDefinition[] = [
         response,
         200,
         serializeCommandPreset(store.settings.updateCommandPreset(presetId, next))
+      )
+    }
+  ),
+  route(
+    'PUT',
+    '/api/settings/command-presets/:presetId/alias',
+    async ({ params, request, response, store }) => {
+      requireUiTokenFromRequest(request, store.validateUiToken, store.authorizeRemoteTunnelRequest)
+      const presetId = getRequiredParam(response, params, 'presetId', 'Preset id is required')
+      if (!presetId) return
+      const body = await readJsonBody<Record<string, unknown>>(request)
+      if (
+        !body ||
+        typeof body !== 'object' ||
+        Array.isArray(body) ||
+        Object.keys(body).some((key) => key !== 'alias') ||
+        !Object.hasOwn(body, 'alias')
+      )
+        throw new BadRequestError('Expected { alias: string | null }')
+      const alias = normalizeCommandAlias(body.alias)
+      sendJson(
+        response,
+        200,
+        serializeCommandPreset(store.settings.setCommandPresetAlias(presetId, alias))
       )
     }
   ),

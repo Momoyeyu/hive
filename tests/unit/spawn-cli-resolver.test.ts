@@ -171,3 +171,31 @@ describe('listAvailableBuiltinCliIds', () => {
     expect(listAvailableBuiltinCliIds(ports)).toEqual(['codex', 'pi', 'cursor'])
   })
 })
+
+describe('preset aliases in team spawn', () => {
+  test('probes the alias executable when the bare CLI is not on PATH', () => {
+    const ports = makePorts({
+      availableCommands: ['recode'],
+      presets: [{ ...makePreset('codex'), alias: 'recode codex' }],
+    })
+    expect(resolveExplicitSpawnCliLaunchConfig(ports, 'codex')).toEqual({
+      args: ['--yolo-codex'],
+      command: 'codex',
+      commandPresetId: 'codex',
+    })
+    expect(listAvailableBuiltinCliIds(ports)).toEqual(['codex'])
+  })
+
+  test('inherits an aliased orchestrator preset using the alias executable for PATH probing', () => {
+    const ports = makePorts({
+      availableCommands: ['recode'],
+      presets: [{ ...makePreset('agy'), alias: 'recode agy' }],
+      orchestratorConfig: { command: 'recode', commandPresetId: 'agy', interactiveCommand: 'agy' },
+    })
+    expect(resolveDefaultSpawnCliLaunchConfig(ports)).toEqual({
+      args: ['--yolo-agy'],
+      command: 'agy',
+      commandPresetId: 'agy',
+    })
+  })
+})

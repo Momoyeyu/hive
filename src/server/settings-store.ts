@@ -24,6 +24,7 @@ export interface SettingsStore {
   listCommandPresets: () => CommandPresetRecord[]
   listRoleTemplates: () => RoleTemplateRecord[]
   setAppState: (key: string, value: AppStateValue) => void
+  setCommandPresetAlias: (id: string, alias: string | null) => CommandPresetRecord
   updateCommandPreset: (id: string, input: CommandPresetInput) => CommandPresetRecord
   updateRoleTemplate: (id: string, input: RoleTemplateInput) => RoleTemplateRecord
 }
@@ -53,6 +54,7 @@ export const createSettingsStore = (db: Database): SettingsStore => {
     listCommandPresets: commandPresetStore.list,
     listRoleTemplates: roleTemplateStore.list,
     setAppState: appStateStore.set,
+    setCommandPresetAlias: commandPresetStore.setAlias,
     updateCommandPreset: commandPresetStore.update,
     updateRoleTemplate: roleTemplateStore.update,
   }

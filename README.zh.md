@@ -185,6 +185,11 @@ Hive 不替你安装这些 CLI。请在启动 Hive 的同一个 shell 环境里�
 让 Hive 使用它的启动提示和交互输入策略。没有关联已识别预设的任意可执行程序
 可以在 PTY 中运行，但不会自动注入角色和启动指引。
 
+如果希望整个团队（包括 `team spawn`、`team review` 和 workflow）都通过包装工具启动，
+可以在右上角 **设置 → CLI 别名** 中为对应预设填写 alias，例如 `recode codex`、
+`recode agy` 或 `mycodex`。alias 支持空格和引号路径；Hive 会按 alias 的实际命令检查
+PATH 可用性，同时保留预设的原生免确认参数和会话恢复。
+
 ## Hive 提供什么
 
 - Workspace 侧边栏，方便在多个本机项目之间切换。

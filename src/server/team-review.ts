@@ -2,6 +2,7 @@ import { isTeamReviewRole, TEAM_REVIEW_TASK_PREFIX, type TeamReviewRole } from '
 import type { UiLanguage } from '../shared/ui-language.js'
 import { isCommandAvailableOnPath } from './agent-command-resolver.js'
 import type { AgentLaunchConfigInput } from './agent-run-store.js'
+import { getPresetProbeCommand } from './command-preset-alias.js'
 import { BadRequestError, ConflictError } from './http-errors.js'
 import { getDefaultRoleDescription } from './role-templates.js'
 import {
@@ -108,7 +109,9 @@ const isDifferentCliFromOrchestrator = (store: TeamReviewStore, workspaceId: str
 const listUsablePresets = (store: TeamReviewStore) =>
   store.settings.listCommandPresets().filter((preset) => {
     const record = store.settings.getCommandPreset(preset.id)
-    return record !== undefined && isCommandAvailableOnPath(record.command, record.env)
+    return (
+      record !== undefined && isCommandAvailableOnPath(getPresetProbeCommand(record), record.env)
+    )
   })
 
 const resolveReviewLaunchConfig = (

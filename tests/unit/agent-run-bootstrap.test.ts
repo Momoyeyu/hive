@@ -8,6 +8,7 @@ import type { AgentSessionStorePort } from '../../src/server/agent-runtime-ports
 import type { CommandPresetRecord } from '../../src/server/command-preset-store.js'
 
 const codexPreset: CommandPresetRecord = {
+  alias: null,
   args: [],
   command: 'codex',
   displayName: 'Codex',
@@ -23,6 +24,7 @@ const codexPreset: CommandPresetRecord = {
 }
 
 const piPreset: CommandPresetRecord = {
+  alias: null,
   args: [],
   command: 'pi',
   displayName: 'Pi',
@@ -88,6 +90,62 @@ describe('agent run bootstrap', () => {
       command: 'pi',
       commandPresetId: 'pi',
     })
+  })
+
+  test('applies preset alias ahead of yolo and resume args and preserves interactive CLI brand', () => {
+    const sessionId = '019dc277-0e8e-75c1-9794-94929426288e'
+    const aliasedCodex = {
+      ...codexPreset,
+      alias: 'recode codex',
+      yoloArgsTemplate: ['--dangerously-bypass-approvals-and-sandbox'],
+    }
+    const bootstrap = buildAgentRunBootstrap(
+      {
+        id: 'workspace-1',
+        name: 'Workspace',
+        path: '/tmp/no-such-codex-workspace',
+      },
+      'agent-1',
+      {
+        args: [],
+        command: 'codex',
+        commandPresetId: 'codex',
+      },
+      createSessionStore(sessionId),
+      (id) => (id === 'codex' ? aliasedCodex : undefined)
+    )
+
+    expect(bootstrap.startConfig).toMatchObject({
+      command: 'recode',
+      args: ['codex', '--dangerously-bypass-approvals-and-sandbox', 'resume', sessionId],
+      commandPresetId: 'codex',
+      interactiveCommand: 'codex',
+      resumedSessionId: sessionId,
+    })
+  })
+
+  test('leaves shell startup commands untouched even when the preset has an alias', () => {
+    const aliasedCodex = { ...codexPreset, alias: 'recode codex' }
+    const config = {
+      command: '/bin/zsh',
+      args: ['-lic', 'codex'],
+      commandPresetId: null,
+      interactiveCommand: 'codex',
+      presetAugmentationDisabled: true,
+    }
+    const bootstrap = buildAgentRunBootstrap(
+      {
+        id: 'workspace-1',
+        name: 'Workspace',
+        path: '/tmp/no-such-codex-workspace',
+      },
+      'agent-1',
+      config,
+      createSessionStore(''),
+      (id) => (id === 'codex' ? aliasedCodex : undefined)
+    )
+
+    expect(bootstrap.startConfig).toEqual(config)
   })
 })
 

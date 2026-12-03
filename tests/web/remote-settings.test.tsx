@@ -33,6 +33,7 @@ const stubFetch = (initial: RemoteState, putOk = true) => {
     if (url.includes('/api/remote/pairings/pending')) return json([])
     if (url.includes('/api/remote/devices')) return json([])
     if (url.includes('/api/remote/audit')) return json([])
+    if (url.includes('/api/settings/command-presets')) return json([])
     // Workflow GET the SettingsMenu also fires.
     return json({ enabled: false })
   })

@@ -19,6 +19,7 @@ const createBuiltinPresetSettingsStub = (): SettingsStore => {
     const builtin = BUILTIN_COMMAND_PRESETS.find((preset) => preset.id === id)
     if (!builtin) return undefined
     return {
+      alias: null,
       args: [],
       command: builtin.command,
       displayName: builtin.displayName,
@@ -47,6 +48,7 @@ const createBuiltinPresetSettingsStub = (): SettingsStore => {
     listRoleTemplates: () => [],
     setAppState: notImplemented,
     updateCommandPreset: notImplemented,
+    setCommandPresetAlias: notImplemented,
     updateRoleTemplate: notImplemented,
   }
 }

@@ -20,6 +20,7 @@ export const nativeIdentityArgs = async (
     config.commandPresetId !== 'claude' ||
     !preset?.isBuiltin ||
     preset.command !== 'claude' ||
+    Boolean(preset.alias) ||
     config.presetAugmentationDisabled ||
     (config.args ?? []).length !== preset.args.length ||
     (config.args ?? []).some((arg, index) => arg !== preset.args[index]) ||

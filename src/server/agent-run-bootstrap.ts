@@ -8,6 +8,7 @@ import {
   buildAgentLegacyIdentityMarker,
   buildAgentSessionBindingMarker,
 } from './agent-startup-instructions.js'
+import { applyPresetAlias } from './command-preset-alias.js'
 import { getBuiltinCommandPresetByCommand } from './command-preset-defaults.js'
 import type { CommandPresetRecord } from './command-preset-store.js'
 import { withPresetResumeArgs } from './preset-launch-support.js'
@@ -70,7 +71,7 @@ export const buildSpawnPathEnvEntry = (
 
 type LaunchPreset = Pick<
   CommandPresetRecord,
-  'resumeArgsTemplate' | 'sessionIdCapture' | 'yoloArgsTemplate'
+  'alias' | 'command' | 'resumeArgsTemplate' | 'sessionIdCapture' | 'yoloArgsTemplate'
 >
 
 const resolveLaunchPreset = (
@@ -85,6 +86,8 @@ const resolveLaunchPreset = (
   if (!implicitPreset || implicitPreset.command !== config.command) return undefined
 
   return {
+    alias: null,
+    command: implicitPreset.command,
     resumeArgsTemplate: null,
     sessionIdCapture: null,
     yoloArgsTemplate: implicitPreset.yoloArgsTemplate,
@@ -115,13 +118,16 @@ export const buildAgentRunBootstrap = (
   const cwd = config.cwd?.trim() ? config.cwd : workspace.path
   const preset = resolveLaunchPreset(config, getCommandPreset)
   const discriminator = createSessionCaptureDiscriminator(workspace, agent)
-  const startConfig = withPresetResumeArgs(
-    config,
-    preset,
-    sessionStore.getLastSessionId(workspace.id, agentId),
-    cwd,
-    discriminator,
-    () => sessionStore.clearLastSessionId(workspace.id, agentId)
+  const startConfig = applyPresetAlias(
+    withPresetResumeArgs(
+      config,
+      preset,
+      sessionStore.getLastSessionId(workspace.id, agentId),
+      cwd,
+      discriminator,
+      () => sessionStore.clearLastSessionId(workspace.id, agentId)
+    ),
+    preset
   )
   const sessionCaptureSnapshot = startConfig.resumedSessionId
     ? undefined

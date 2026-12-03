@@ -1,4 +1,4 @@
-import { FlaskConical, Settings, Webhook, X } from 'lucide-react'
+import { FlaskConical, Settings, SquareTerminal, Webhook, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { getWebhookUrl, saveWebhookUrl } from '../api.js'
@@ -8,6 +8,7 @@ import { RemoteAccessSection } from '../remote/RemoteAccessSection.js'
 import { Switch } from '../ui/Switch.js'
 import { Tooltip } from '../ui/Tooltip.js'
 import { useWorkflowFeature } from '../workflows/useWorkflowFeature.js'
+import { CommandPresetAliases } from './CommandPresetAliases.js'
 import { LanguageSetting } from './LanguageSetting.js'
 
 interface ToggleFeature {
@@ -187,6 +188,15 @@ export const SettingsContent = () => {
           description={t('settings.workflows.description')}
           testId="settings-toggle-workflows"
         />
+      </div>
+
+      {/* CLI aliases */}
+      <div className="settings-section">
+        <div className="settings-section__heading">
+          <SquareTerminal size={12} aria-hidden />
+          <span>{t('settings.aliases.label')}</span>
+        </div>
+        <CommandPresetAliases />
       </div>
 
       {/* Remote access */}

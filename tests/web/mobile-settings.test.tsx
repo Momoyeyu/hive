@@ -49,6 +49,7 @@ beforeEach(() => {
     } as api.RemoteDeviceView,
   ])
   vi.spyOn(api, 'listRemoteAudit').mockResolvedValue([])
+  vi.spyOn(api, 'listCommandPresets').mockResolvedValue([])
   vi.spyOn(api, 'getWebhookUrl').mockResolvedValue('')
 })
 

@@ -115,9 +115,12 @@ export const createAgentRunStarter =
     // CLIs untouched.
     const cwd = startConfig.cwd?.trim() ? startConfig.cwd : workspace.path
     const commandBrand = normalizeExecutableToken(startConfig.command)
-    if (commandBrand === 'claude') {
+    const interactiveBrand = normalizeExecutableToken(
+      startConfig.interactiveCommand ?? startConfig.command
+    )
+    if (interactiveBrand === 'claude') {
       ensureClaudeDirectoryTrusted(cwd)
-    } else if (commandBrand === 'codex') {
+    } else if (interactiveBrand === 'codex') {
       ensureCodexDirectoryTrusted(
         cwd,
         undefined,

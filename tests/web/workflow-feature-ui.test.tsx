@@ -27,6 +27,7 @@ const stubFetch = (initialEnabled: boolean, putOk = true) => {
       }
       return json({ enabled })
     }
+    if (url.includes('/api/settings/command-presets')) return json([])
     return json({})
   })
 }

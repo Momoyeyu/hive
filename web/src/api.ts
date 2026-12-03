@@ -13,10 +13,16 @@ import type {
 } from '../../src/shared/types.js'
 import type { UiLanguage } from '../../src/shared/ui-language.js'
 
+import {
+  type CommandPreset,
+  listCommandPresets,
+  setCommandPresetAlias,
+} from './command-presets-api.js'
 import type { ApiTransport } from './transport/api-transport.js'
 import { directTransport } from './transport/direct-transport.js'
 
-export type { OpenTargetId, OpenWorkspaceErrorCode }
+export type { CommandPreset, OpenTargetId, OpenWorkspaceErrorCode }
+export { listCommandPresets, setCommandPresetAlias }
 
 // The seam every /api/* call rides. DirectTransport (desktop) is the default and never imports the
 // tunnel code; M5b's mobile entry swaps in createTunnelTransport before the React app mounts.
@@ -42,7 +48,7 @@ const fromPayload = (payload: TeamListItemPayload): TeamListItem => ({
   ...(payload.spawned_by ? { spawnedBy: payload.spawned_by } : {}),
 })
 
-const readErrorMessage = async (response: Response, fallback: string): Promise<string> => {
+export const readErrorMessage = async (response: Response, fallback: string): Promise<string> => {
   try {
     const body = (await response.json()) as { error?: unknown }
     if (typeof body.error === 'string' && body.error.trim()) return body.error
@@ -81,7 +87,7 @@ const refreshUiSession = (): Promise<void> => {
   return uiSessionRefreshPromise
 }
 
-const apiFetch = async (input: string, init?: RequestInit): Promise<Response> => {
+export const apiFetch = async (input: string, init?: RequestInit): Promise<Response> => {
   const response = await activeTransport.fetch(input, init)
   if (!activeTransportRequiresUiSession() || !(await isStaleUiSession(response))) return response
 
@@ -150,14 +156,6 @@ export interface OrchestratorStartResult {
   run_id: string | null
 }
 
-export interface CommandPreset {
-  args: string[]
-  available: boolean
-  command: string
-  displayName: string
-  id: string
-}
-
 export interface RoleTemplate {
   description: string
   id: string
@@ -170,14 +168,6 @@ export interface RoleTemplateInput {
   description: string
   name: string
   roleType: WorkerRole | 'orchestrator'
-}
-
-interface CommandPresetPayload {
-  args: string[]
-  available: boolean
-  command: string
-  display_name: string
-  id: string
 }
 
 interface RoleTemplatePayload {
@@ -434,22 +424,6 @@ export const listWorkers = async (workspaceId: string): Promise<TeamListItem[]> 
 
   const payload = (await response.json()) as TeamListItemPayload[]
   return payload.map(fromPayload)
-}
-
-export const listCommandPresets = async (): Promise<CommandPreset[]> => {
-  const response = await apiFetch('/api/settings/command-presets')
-
-  if (!response.ok) {
-    throw new Error('Failed to load command presets')
-  }
-
-  return ((await response.json()) as CommandPresetPayload[]).map((preset) => ({
-    args: preset.args,
-    available: preset.available,
-    command: preset.command,
-    displayName: preset.display_name,
-    id: preset.id,
-  }))
 }
 
 export type TerminalInputProfile = 'claude' | 'codex' | 'default' | 'grok' | 'opencode'

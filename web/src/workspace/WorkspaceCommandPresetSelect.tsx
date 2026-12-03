@@ -67,7 +67,7 @@ export const WorkspaceCommandPresetSelect = ({
   const selected = presets.find((preset) => preset.id === value)
   const genericSelected = value === ''
   const commandPreview = selected
-    ? [selected.command, ...selected.args].join(' ').trim()
+    ? [selected.alias || selected.command, ...selected.args].join(' ').trim()
     : genericSelected
       ? t('workspace.preset.genericPreview')
       : t('workspace.preset.loading')
@@ -142,9 +142,14 @@ export const WorkspaceCommandPresetSelect = ({
                     style={{ opacity: isSelected ? 1 : 0 }}
                   />
                   <PresetIcon id={preset.id} className="w-3.5 h-3.5 text-ter shrink-0" />
-                  <span>
-                    {preset.displayName}
-                    {isUnavailable ? t('workspace.preset.notFoundSuffix') : ''}
+                  <span className="flex min-w-0 flex-col">
+                    <span>
+                      {preset.displayName}
+                      {isUnavailable ? t('workspace.preset.notFoundSuffix') : ''}
+                    </span>
+                    {preset.alias ? (
+                      <span className="mono truncate text-[11px] text-ter">{preset.alias}</span>
+                    ) : null}
                   </span>
                 </button>
               )

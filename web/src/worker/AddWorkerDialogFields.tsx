@@ -504,7 +504,7 @@ const PresetAgentChip = ({
 }) => (
   <AgentChip
     active={active}
-    command={preset.command}
+    command={preset.alias || preset.command}
     displayName={preset.displayName}
     logoPresetId={preset.id}
     notFound={preset.available === false}

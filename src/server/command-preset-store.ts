@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { ConflictError } from './http-errors.js'
+import { normalizeCommandAlias, parseCommandAlias } from './command-preset-alias.js'
+import { BadRequestError, ConflictError } from './http-errors.js'
 import { parseSessionIdCapture, type SessionIdCaptureConfig } from './session-capture.js'
 import type { Database } from './sqlite.js'
 
@@ -7,6 +8,7 @@ export interface CommandPresetRecord {
   id: string
   displayName: string
   command: string
+  alias: string | null
   args: string[]
   env: Record<string, string>
   resumeArgsTemplate: string | null
@@ -18,6 +20,7 @@ export interface CommandPresetRecord {
 export interface CommandPresetInput {
   displayName: string
   command: string
+  alias?: string | null
   args: string[]
   env: Record<string, string>
   resumeArgsTemplate: string | null
@@ -58,6 +61,7 @@ const toRecord = (row: {
   id: string
   display_name: string
   command: string
+  alias: string | null
   args: string
   env: string
   resume_args_template: string | null
@@ -68,6 +72,7 @@ const toRecord = (row: {
   id: row.id,
   displayName: row.display_name,
   command: row.command,
+  alias: row.alias,
   args: parseStringArray(row.args),
   env: parseEnv(row.env),
   resumeArgsTemplate: row.resume_args_template,
@@ -80,7 +85,7 @@ export const createCommandPresetStore = (db: Database) => {
   const get = (id: string) => {
     const row = db
       .prepare(
-        `SELECT id, display_name, command, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin
+        `SELECT id, display_name, command, alias, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin
          FROM command_presets WHERE id = ?`
       )
       .get(id)
@@ -90,7 +95,7 @@ export const createCommandPresetStore = (db: Database) => {
   const list = () => {
     return db
       .prepare(
-        `SELECT id, display_name, command, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin
+        `SELECT id, display_name, command, alias, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin
          FROM command_presets ORDER BY is_builtin DESC, created_at ASC`
       )
       .all()
@@ -98,17 +103,20 @@ export const createCommandPresetStore = (db: Database) => {
   }
 
   const create = (input: CommandPresetInput) => {
-    const record = { id: randomUUID(), ...input, isBuiltin: false }
+    const alias = normalizeCommandAlias(input.alias)
+    if (alias) parseCommandAlias(alias)
+    const record = { id: randomUUID(), ...input, alias, isBuiltin: false }
     const now = Date.now()
     db.prepare(
       `INSERT INTO command_presets (
-         id, display_name, command, args, env, resume_args_template, session_id_capture,
+         id, display_name, command, alias, args, env, resume_args_template, session_id_capture,
          yolo_args_template, is_builtin, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
     ).run(
       record.id,
       record.displayName,
       record.command,
+      record.alias,
       serializeArgs(record.args),
       serializeEnv(record.env),
       record.resumeArgsTemplate,
@@ -121,17 +129,20 @@ export const createCommandPresetStore = (db: Database) => {
   }
 
   const update = (id: string, input: CommandPresetInput) => {
-    const current = list().find((preset) => preset.id === id)
-    if (!current) throw new Error(`Command preset not found: ${id}`)
+    const current = get(id)
+    if (!current) throw new BadRequestError(`Command preset not found: ${id}`)
     if (current.isBuiltin) throw new ConflictError(`Builtin command preset is read-only: ${id}`)
+    const alias = input.alias === undefined ? current.alias : normalizeCommandAlias(input.alias)
+    if (alias) parseCommandAlias(alias)
     db.prepare(
       `UPDATE command_presets
-       SET display_name = ?, command = ?, args = ?, env = ?, resume_args_template = ?,
+       SET display_name = ?, command = ?, alias = ?, args = ?, env = ?, resume_args_template = ?,
            session_id_capture = ?, yolo_args_template = ?, updated_at = ?
        WHERE id = ?`
     ).run(
       input.displayName,
       input.command,
+      alias,
       serializeArgs(input.args),
       serializeEnv(input.env),
       input.resumeArgsTemplate,
@@ -140,15 +151,28 @@ export const createCommandPresetStore = (db: Database) => {
       Date.now(),
       id
     )
-    return { ...current, ...input }
+    return { ...current, ...input, alias }
+  }
+
+  const setAlias = (id: string, rawAlias: string | null) => {
+    const current = get(id)
+    if (!current) throw new BadRequestError(`Command preset not found: ${id}`)
+    const alias = normalizeCommandAlias(rawAlias)
+    if (alias) parseCommandAlias(alias)
+    db.prepare('UPDATE command_presets SET alias = ?, updated_at = ? WHERE id = ?').run(
+      alias,
+      Date.now(),
+      id
+    )
+    return { ...current, alias }
   }
 
   const remove = (id: string) => {
-    const current = list().find((preset) => preset.id === id)
-    if (!current) throw new Error(`Command preset not found: ${id}`)
+    const current = get(id)
+    if (!current) throw new BadRequestError(`Command preset not found: ${id}`)
     if (current.isBuiltin) throw new ConflictError(`Builtin command preset is read-only: ${id}`)
     db.prepare('DELETE FROM command_presets WHERE id = ?').run(id)
   }
 
-  return { create, get, list, remove, update }
+  return { create, get, list, remove, setAlias, update }
 }

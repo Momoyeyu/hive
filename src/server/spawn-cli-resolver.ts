@@ -1,5 +1,6 @@
 import { isCommandAvailableOnPath } from './agent-command-resolver.js'
 import type { AgentLaunchConfigInput } from './agent-run-store.js'
+import { getPresetProbeCommand } from './command-preset-alias.js'
 import {
   BUILTIN_COMMAND_PRESET_IDS,
   getBuiltinCommandPresetByCommand,
@@ -26,6 +27,7 @@ import { normalizeExecutableToken } from './startup-command-parser.js'
 export interface SpawnCliPresetRecord {
   id: string
   command: string
+  alias?: string | null
   args: string[]
   env: Record<string, string>
 }
@@ -58,7 +60,7 @@ const getAvailablePreset = (
 ): SpawnCliPresetRecord | undefined => {
   const preset = ports.getCommandPreset(presetId)
   if (!preset) return undefined
-  return getProbe(ports)(preset.command, preset.env) ? preset : undefined
+  return getProbe(ports)(getPresetProbeCommand(preset), preset.env) ? preset : undefined
 }
 
 /**
@@ -110,14 +112,15 @@ export const resolveExplicitSpawnCliLaunchConfig = (
   if (!preset) {
     throw new BadRequestError(`Unsupported cli '${cliId}'`)
   }
-  if (!getProbe(ports)(preset.command, preset.env)) {
+  const probeCommand = getPresetProbeCommand(preset)
+  if (!getProbe(ports)(probeCommand, preset.env)) {
     const available = listAvailableBuiltinCliIds(ports)
     const hint =
       available.length > 0
         ? `Install it, or retry with a CLI that is available on this machine: \`team spawn <role> --cli ${available[0]}\` (available: ${available.join(', ')}).`
         : 'Install it and make sure it is on PATH, then retry.'
     throw new BadRequestError(
-      `CLI '${cliId}' is not usable here: its command '${preset.command}' is not visible on PATH. ${hint}`
+      `CLI '${cliId}' is not usable here: its command '${probeCommand}' is not visible on PATH. ${hint}`
     )
   }
   return toLaunchConfig(preset)

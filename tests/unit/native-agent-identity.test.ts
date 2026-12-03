@@ -14,6 +14,7 @@ const preset: CommandPresetRecord = {
   id: 'claude',
   displayName: 'Claude',
   command: 'claude',
+  alias: null,
   isBuiltin: true,
   args: [],
   env: {},
